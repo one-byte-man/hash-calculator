@@ -1,117 +1,109 @@
-# Hash Calculator (CLI & Interactive TUI)
+# HashCalc (`hashcalc`)
 
-A lightweight, cross-platform Python tool for calculating, verifying, and comparing cryptographic hashes of text strings, files, and directories. Designed to work natively on both **Windows (PowerShell)** and **Linux (Bash/Shell)** via a clean CLI or a `rich`-powered interactive terminal interface.
+Cross-platform Python CLI and interactive **Rich** TUI toolkit for computing, verifying, and comparing cryptographic file and text hashes (MD5, SHA-1, SHA-256, SHA-512).
+
+> **Note:** Cryptographic hashes are one-way digests used for integrity verification and file comparison—not encryption. For security-critical verification, prefer **SHA-256** or **SHA-512** over legacy algorithms like MD5 or SHA-1.
+
+## Requirements & Compatibility
+
+- **Python Version:** Python **3.10 or higher**
+- **Supported Operating Systems:**
+  - **Windows** (Windows 10 / 11 — PowerShell, CMD, Windows Terminal)
+  - **Linux** (Ubuntu, Debian, Fedora, Arch, Kali, etc.)
+  - **macOS** (Intel & Apple Silicon)
+- **Dependencies:**
+  - `rich >= 13.0.0` (interactive terminal UI, tables, and colored output)
+  - `pytest` (optional, for running the unit test suite)
+- **Encoding Standard:** Full UTF-8 support for text hashing (including multi-byte Unicode and Turkish characters).
 
 ## Features
 
-- **Dual Mode (CLI & TUI):** Run with arguments for fast scripting/piping, or run `hashcalc` with no arguments to launch the interactive menu.
-- **Supported Algorithms:** `md5`, `sha1`, `sha256`, `sha512`, `sha3_256`, `sha3_512`, `blake2b`, `blake2s`.
-- **Memory-Efficient File Hashing:** Reads large files in 64 KB chunks to prevent high RAM usage, with a live progress bar in TUI mode.
-- **Directory Scanning & Export:** Recursively scan directories and export results to **JSON**, **CSV**, or **TXT** (`sha256sum`-compatible format).
-- **Direct Hash & File Comparison:** Verify files against expected digests (`verify`), compare two files (`compare`), or compare two raw hash strings (`match`) with case/whitespace normalization.
-- **Security-First Design:**
-  - Uses constant-time comparison (`hmac.compare_digest`) when verifying or matching hashes.
-  - Neutralizes CSV formula injection when exporting results to spreadsheets.
-  - Skips symlinks and gracefully handles unreadable files (`PermissionError`) during directory scans.
-  - Prints warnings to `stderr` when legacy algorithms (`md5`, `sha1`) are used without polluting raw `stdout` output.
-- **Tested:** Comprehensive unit tests included via `pytest`.
+- **Multiple Hash Algorithms:** Supports `md5`, `sha1`, `sha256`, and `sha512`.
+- **File & Text Hashing:** Compute hashes for any UTF-8 text string or binary file safely using chunked streaming (low memory usage even for large files).
+- **Hash Verification:** Compare a file or text directly against an expected hash digest (case-insensitive matching).
+- **File Comparison:** Quickly verify whether two files are identical by comparing their digests.
+- **Dual Mode:** Pipe-friendly CLI subcommands (`stdout` clean, errors to `stderr`) + interactive Rich TUI when launched without arguments.
 
-## Requirements
+## Project Structure
 
-- Python 3.10+
-- `rich` (installed automatically via `pyproject.toml`)
-- `pytest` (optional, for running tests)
+```text
+hashcalc/
+├── pyproject.toml          # Packaging, dependencies, and 'hashcalc' entry point
+├── .gitignore
+├── README.md
+├── LICENSE                 # MIT License
+├── hashcalc/
+│   ├── __init__.py         # Package metadata and version
+│   ├── core.py             # Pure Python hashing, streaming, and verification engine
+│   ├── cli.py              # argparse subcommands and TUI launcher
+│   └── tui.py              # Rich interactive terminal interface
+└── tests/
+    └── test_core.py        # Pytest unit tests
+```
 
 ## Installation
 
-### Install directly from GitHub
-
 ```bash
-pip install git+[https://github.com/YOUR_USERNAME/hash-calculator.git](https://github.com/YOUR_USERNAME/hash-calculator.git)
+git clone https://github.com/one-byte-man/hashcalc.git
+cd hashcalc
+
+# Create and activate a virtual environment
+python -m venv .venv
+
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
+
+# Linux / macOS
+# source .venv/bin/activate
+
+# Install in editable mode
+python -m pip install -e .
 ```
-
-### Install locally (for development)
-
-```bash
-git clone [https://github.com/YOUR_USERNAME/hash-calculator.git](https://github.com/YOUR_USERNAME/hash-calculator.git)
-cd hash-calculator
-pip install -e .
-```
-
-After installation, the `hashcalc` command is available globally from any directory.
 
 ## Usage
 
-### Interactive TUI Mode
+### Interactive TUI
 
-Simply run without arguments:
+Run with no arguments to open the interactive menu:
 
 ```bash
 hashcalc
 ```
 
-### CLI Commands
+_(Tip: On Windows, you can drag and drop files directly into the terminal prompt—surrounding quotes are automatically stripped.)_
 
-#### 1. Hash a text string
-
-```bash
-hashcalc text "hello world"
-hashcalc text "hello world" -a blake2b
-```
-
-#### 2. Hash a file
+### CLI Examples
 
 ```bash
-hashcalc file path/to/file.zip
-hashcalc file path/to/file.zip --algo sha512
-hashcalc file path/to/file.zip > file.sha256
+# Check version
+hashcalc --version
+
+# Hash a text string
+hashcalc text "Merhaba Dünya!" -a sha256
+
+# Hash a file
+hashcalc file sample.bin -a sha256
+
+# Verify a file against an expected hash
+hashcalc verify sample.bin <expected_hash> -a sha256
+
+# Compare two files
+hashcalc compare file1.bin file2.bin -a sha256
 ```
 
-#### 3. Verify a file against an expected hash
+### Exit Codes
 
-```bash
-hashcalc verify path/to/file.zip <expected_hash> -a sha256
-```
-
-#### 4. Compare two files
-
-```bash
-hashcalc compare file_a.bin file_b.bin -a sha256
-```
-
-#### 5. Compare two hash strings directly
-
-```bash
-hashcalc match <hash_a> <hash_b>
-```
-
-#### 6. Scan a directory (with optional export)
-
-```bash
-# Print results to terminal
-hashcalc dir path/to/folder -a sha256
-
-# Scan without subdirectories
-hashcalc dir path/to/folder --no-recursive
-
-# Export results to JSON, CSV, or TXT
-hashcalc dir path/to/folder -o results.json -f json
-hashcalc dir path/to/folder -o results.csv -f csv
-hashcalc dir path/to/folder -o checksums.txt -f txt
-```
-
-## Exit Codes
-
-| Code | Meaning                                                            |
-| ---- | ------------------------------------------------------------------ |
-| `0`  | Success / Hashes match                                             |
-| `1`  | Hashes do not match                                                |
-| `2`  | Error (file/directory not found, permission denied, invalid input) |
+| Code | Meaning                                                        |
+| ---- | -------------------------------------------------------------- |
+| `0`  | Success (or hash match)                                        |
+| `1`  | Verification / comparison mismatch                             |
+| `2`  | Error (invalid algorithm, file not found, or permission error) |
 
 ## Running Tests
 
 ```bash
-python -m pytest -v
+python -m pip install pytest
+pytest -v
 ```
 
 ## Security Notes
@@ -122,4 +114,4 @@ python -m pytest -v
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+MIT License — Ahmet Akpınar
