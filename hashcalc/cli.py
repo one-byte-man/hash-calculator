@@ -4,13 +4,17 @@ import sys
 from hashcalc.core import (
     SUPPORTED_ALGORITHMS,
     compare_hashes,
+    export_results,
+    hash_directory,
     hash_file,
     hash_text,
     is_legacy_algorithm,
 )
+from hashcalc.tui import run_tui
 
 
 def _warn_if_legacy(algorithm: str) -> None:
+    """Print a security warning to stderr if a legacy algorithm is selected."""
     if is_legacy_algorithm(algorithm):
         print(
             f"[WARNING] '{algorithm.upper()}' is cryptographically weak and not "
@@ -20,9 +24,13 @@ def _warn_if_legacy(algorithm: str) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Create and configure the command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="hashcalc",
-        description="Calculate and compare cryptographic hashes for text and files.",
+        description=(
+            "Calculate and compare cryptographic hashes for text, files, and directories. "
+            "Run without arguments to launch the interactive TUI."
+        ),
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -76,15 +84,58 @@ def build_parser() -> argparse.ArgumentParser:
         help="Hash algorithm to use (default: sha256).",
     )
 
+    # Subcommand: dir
+    dir_parser = subparsers.add_parser(
+        "dir", help="Compute hashes for all files in a directory."
+    )
+    dir_parser.add_argument("path", help="Path to the directory.")
+    dir_parser.add_argument(
+        "-a",
+        "--algo",
+        default="sha256",
+        choices=SUPPORTED_ALGORITHMS,
+        help="Hash algorithm to use (default: sha256).",
+    )
+    dir_parser.add_argument(
+        "--no-recursive",
+        action="store_true",
+        help="Do not scan subdirectories.",
+    )
+    dir_parser.add_argument(
+        "-o",
+        "--output",
+        help="Optional output file path to export results.",
+    )
+    dir_parser.add_argument(
+        "-f",
+        "--format",
+        choices=["json", "csv", "txt"],
+        default="json",
+        help="Export format when using --output (default: json).",
+    )
+
+    # Subcommand: match
+    match_parser = subparsers.add_parser(
+        "match", help="Compare two hash strings directly."
+    )
+    match_parser.add_argument("hash_a", help="First hash string.")
+    match_parser.add_argument("hash_b", help="Second hash string.")
+
     return parser
 
 
 def main() -> int:
+    # Launch interactive TUI when invoked with no CLI arguments
+    if len(sys.argv) == 1:
+        run_tui()
+        return 0
+
     parser = build_parser()
     args = parser.parse_args()
 
     try:
-        _warn_if_legacy(args.algo)
+        if args.command != "match":
+            _warn_if_legacy(args.algo)
 
         if args.command == "text":
             digest = hash_text(args.value, args.algo)
@@ -108,12 +159,29 @@ def main() -> int:
             digest_a = hash_file(args.file_a, args.algo)
             digest_b = hash_file(args.file_b, args.algo)
             matched = compare_hashes(digest_a, digest_b)
-            print(f"{args.algo.upper()} ({args.file_a}): {digest_a}")
-            print(f"{args.algo.upper()} ({args.file_b}): {digest_b}")
+            print(f"{args.file_a}: {digest_a}")
+            print(f"{args.file_b}: {digest_b}")
             if matched:
                 print("[MATCH] Both files are identical.")
                 return 0
             print("[MISMATCH] The files are different.")
+            return 1
+
+        elif args.command == "dir":
+            results = hash_directory(args.path, args.algo, recursive=not args.no_recursive)
+            if args.output:
+                saved = export_results(results, args.output, fmt=args.format)
+                print(f"Exported {len(results)} file hash(es) to {saved}")
+            else:
+                for item in results:
+                    print(f"{item['hash']}  {item['path']}")
+
+        elif args.command == "match":
+            if compare_hashes(args.hash_a, args.hash_b):
+                print("[MATCH] Both hash values are identical.")
+                return 0
+            print(f"[MISMATCH] Hash A: {args.hash_a.strip().lower()}")
+            print(f"[MISMATCH] Hash B: {args.hash_b.strip().lower()}")
             return 1
 
         return 0
