@@ -91,6 +91,23 @@ def test_hash_directory_recursive_and_non_recursive(tmp_path):
     assert len(non_rec_results) == 1
     assert rec_results[0]["algorithm"] == "sha256"
 
+def test_export_results_csv_formula_injection_with_leading_space(tmp_path):
+    sample_results = [
+        {
+            "path": " =cmd|' /C calc'!A0", 
+            "algorithm": "sha256",
+            "size_bytes": 12,
+            "hash": "abc123",
+        }
+    ]
+    csv_out = export_results(sample_results, tmp_path / "out.csv", fmt="csv")
+    with csv_out.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert rows[0]["path"].startswith("'")
+
+def test_export_results_empty_txt(tmp_path):
+    out = export_results([], tmp_path / "empty.txt", fmt="txt")
+    assert out.read_text(encoding="utf-8") == ""
 
 def test_export_results_json_csv_txt(tmp_path):
     sample_results = [

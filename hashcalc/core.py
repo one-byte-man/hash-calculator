@@ -17,7 +17,7 @@ SUPPORTED_ALGORITHMS = (
 )
 
 LEGACY_ALGORITHMS = {"md5", "sha1"}
-_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", " ")
 
 
 def _get_hasher(algorithm: str):
@@ -31,7 +31,7 @@ def _get_hasher(algorithm: str):
 
 def _sanitize_csv_cell(value: str) -> str:
     """Prevent CSV formula injection in spreadsheet applications like Excel."""
-    if value.startswith(_CSV_FORMULA_PREFIXES):
+    if value.lstrip().startswith(_CSV_FORMULA_PREFIXES):
         return f"'{value}"
     return value
 
@@ -54,6 +54,9 @@ def hash_file(
     chunk_size: int = 65536,
     progress_callback: Callable[[int, int], None] | None = None,
 ) -> str:
+    if chunk_size <= 0:
+        raise ValueError(f"chunk_size must be positive, got {chunk_size}")
+    ...
     """Compute the hash digest of a file using memory-efficient chunked reading.
 
     If progress_callback is provided, it is called with (bytes_read, total_bytes).
@@ -94,7 +97,9 @@ def hash_directory(
 
     pattern = "**/*" if recursive else "*"
     files = sorted(
-        p for p in directory.glob(pattern) if not p.is_symlink() and p.is_file()
+        (p for p in directory.glob(pattern)
+        if not p.is_symlink() and p.is_file()),
+        key=lambda p: str(p),
     )
 
     results: list[dict[str, str | int]] = []
@@ -134,13 +139,14 @@ def export_results(
             writer.writeheader()
             for row in results:
                 sanitized_row = {
-                    k: _sanitize_csv_cell(str(v)) if isinstance(v, str) else v
+                    k: _sanitize_csv_cell(str(v))
                     for k, v in row.items()
                 }
                 writer.writerow(sanitized_row)
     elif export_format == "txt":
         lines = [f"{item['hash']}  {item['path']}" for item in results]
-        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        content = "\n".join(lines) + "\n" if lines else ""
+        out.write_text(content, encoding="utf-8")
     else:
         raise ValueError(f"Unsupported export format: '{fmt}'. Use json, csv, or txt.")
 
